@@ -1,0 +1,502 @@
+# Copyright (c) 2025 Ekkodale GmbH. All rights reserved.
+#
+# This file is part of the gaeco platform system.
+#
+# Use of this file is governed by the terms of the license
+# in LICENSE.md at the root of this repository.
+# Unauthorized copying, modification, distribution, or use of this file,
+# via any medium, is strictly prohibited except as expressly permitted
+# under that license.
+
+# AASX - Asset Administration Shells at the building elements of the gaeco graph.
+# One app, app.client and Keycloak client app-aasx: the server, the menu app "AAS Check-in" and
+# the viewer "AAS", the two frontends as two containers of the same image. Other services address
+# BaSyx as http://aasx-basyx:8082. Browsers reach BaSyx at https://aasx.basyx.DOMAIN and its Web UI
+# at https://aasx.basyx-ui.DOMAIN (the "open in BaSyx" link of the AAS card).
+services:
+  # ==========================================================================
+  # 1. INFRASTRUCTURE SERVICES
+  # ==========================================================================
+
+  # --------------------------------------------------------------------------
+  # PostgreSQL of the AASX server (projections of use cases, graph, ontologies and rights; check-in
+  # log; sessions of the aas-mcp-servers)
+  # --------------------------------------------------------------------------
+  aasx-postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${AASX_POSTGRES_PASSWORD}
+      POSTGRES_USER: aasx
+      POSTGRES_DB: aasx
+    volumes:
+      # PostgreSQL 18 keeps its data in a versioned folder below /var/lib/postgresql.
+      # Long "type: bind" form so `docker compose config --no-path-resolution` keeps
+      # the ${VOLUME_BASE_PATH} source intact (short form gets mis-typed as a volume).
+      - type: bind
+        source: ${VOLUME_BASE_PATH}/aasx/postgres/
+        target: /var/lib/postgresql
+        bind:
+          create_host_path: true
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-d", "aasx", "-U", "aasx"]
+      interval: 10s
+      timeout: 5s
+      retries: 50
+      start_period: 30s
+
+  # --------------------------------------------------------------------------
+  # BaSyx Go AAS Environment (AAS + submodel repository, registries, discovery) with its
+  # own PostgreSQL. Holds the AAS content; the graph only keeps the link (docs/developer/03-data-model.md).
+  # Protected by the gaeco Keycloak (OIDC + ABAC, configs basyx-trustlist/basyx-access-rules):
+  # every request needs a token of the realm for app-aasx with one of its roles (user reads, admin
+  # writes). The AASX server forwards the token of the signed-in user.
+  # --------------------------------------------------------------------------
+  aasx-basyx-db:
+    image: postgres:18
+    restart: unless-stopped
+    command: ["postgres", "-c", "listen_addresses=*"]
+    environment:
+      POSTGRES_USER: basyx
+      POSTGRES_PASSWORD: ${BASYX_POSTGRES_PASSWORD}
+      POSTGRES_DB: basyx
+    volumes:
+      - type: bind
+        source: ${VOLUME_BASE_PATH}/aasx/basyx-db/
+        target: /var/lib/postgresql
+        bind:
+          create_host_path: true
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-d", "basyx", "-U", "basyx"]
+      interval: 10s
+      timeout: 5s
+      retries: 50
+      start_period: 30s
+
+  # One-shot: the RSA key BaSyx signs with (JWS_PRIVATEKEYPATH). Generated on first start into
+  # the volume and kept there; no key is part of the repository or the package.
+  aasx-basyx-keygen:
+    image: postgres:18
+    entrypoint: ["sh", "-c"]
+    restart: "no"
+    command:
+      - >-
+        if [ ! -s /keys/rsa-key.pem ]; then
+        openssl genrsa -out /keys/rsa-key.pem 2048 && echo 'generated /keys/rsa-key.pem';
+        else echo 'key exists'; fi;
+        chmod 644 /keys/rsa-key.pem
+    volumes:
+      - type: bind
+        source: ${VOLUME_BASE_PATH}/aasx/basyx-keys/
+        target: /keys
+        bind:
+          create_host_path: true
+    network_mode: none
+
+  # One-shot: creates/migrates the BaSyx schema in aasx-basyx-db.
+  aasx-basyx-config:
+    image: eclipsebasyx/basyxconfigurationservice-go:1.1.7
+    restart: "no"
+    environment:
+      POSTGRES_HOST: aasx-basyx-db
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: basyx
+      POSTGRES_PASSWORD: ${BASYX_POSTGRES_PASSWORD}
+      POSTGRES_DBNAME: basyx
+      POSTGRES_MAXOPENCONNECTIONS: 500
+      POSTGRES_MAXIDLECONNECTIONS: 500
+      POSTGRES_CONNMAXLIFETIMEMINUTES: 5
+    networks:
+      - internal
+    depends_on:
+      aasx-basyx-db:
+        condition: service_healthy
+
+  aasx-basyx:
+    image: eclipsebasyx/aasenvironment-go:1.1.7
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8082
+      # Only the BaSyx Web UI calls BaSyx from a browser.
+      CORS_ALLOWEDORIGINS: https://aasx.basyx-ui.${DOMAIN}
+      CORS_ALLOWEDHEADERS: "*"
+      CORS_ALLOWEDCREDENTIALS: "true"
+      CORS_ALLOWEDMETHODS: GET,POST,PUT,PATCH,DELETE,OPTIONS
+      POSTGRES_HOST: aasx-basyx-db
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: basyx
+      POSTGRES_PASSWORD: ${BASYX_POSTGRES_PASSWORD}
+      POSTGRES_DBNAME: basyx
+      POSTGRES_MAXOPENCONNECTIONS: 500
+      POSTGRES_MAXIDLECONNECTIONS: 500
+      POSTGRES_CONNMAXLIFETIMEMINUTES: 5
+      JWS_PRIVATEKEYPATH: /keys/rsa-key.pem
+      # OIDC + ABAC. Tokens without a role get 403, requests without a token count as anonymous
+      # (only /description). The rules file is the source of truth and re-imported on every start.
+      ABAC_ENABLED: "true"
+      OIDC_TRUSTLISTPATH: /config/security/trustlist.json
+      ABAC_MODELPATH: /config/security/access-rules.json
+      ABAC_POLICYFILEIMPORT: always
+      GENERAL_AASREGISTRYINTEGRATION: "true"
+      GENERAL_SUBMODELREGISTRYINTEGRATION: "true"
+      GENERAL_DISCOVERYINTEGRATION: "true"
+      # The address written into the registry descriptors, i.e. the one the descriptor readers
+      # use: the BaSyx Web UI in the browser (locally http://localhost:8082, see the override).
+      # Services in the networks call http://aasx-basyx:8082 directly.
+      GENERAL_EXTERNALURL: https://aasx.basyx.${DOMAIN}
+    volumes:
+      - type: bind
+        source: ${VOLUME_BASE_PATH}/aasx/basyx-keys/
+        target: /keys
+        read_only: true
+        bind:
+          create_host_path: true
+    configs:
+      - source: basyx-trustlist
+        target: /config/security/trustlist.json
+      - source: basyx-access-rules
+        target: /config/security/access-rules.json
+    networks:
+      - internal
+      - gaeco-network
+      - traefik-proxy
+    depends_on:
+      aasx-basyx-config:
+        condition: service_completed_successfully
+      aasx-basyx-keygen:
+        condition: service_completed_successfully
+    # Public for the BaSyx Web UI in the browser. Every request needs a token (OIDC + ABAC above).
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=traefik-proxy"
+      - "traefik.http.routers.${STACK_NAME}-basyx.rule=Host(`aasx.basyx.${DOMAIN}`)"
+      - "traefik.http.routers.${STACK_NAME}-basyx.entrypoints=https"
+      - "traefik.http.routers.${STACK_NAME}-basyx.tls.certresolver=letsencrypt"
+      - "traefik.http.services.${STACK_NAME}-basyx.loadbalancer.server.port=8082"
+
+  # BaSyx Web UI. Runs in the browser, so its endpoints are the external BaSyx address. Signs in
+  # at the gaeco Keycloak (public client app-aasx-basyx-ui, see basyx-infra; created by
+  # tools/setup_keycloak.py, labels cannot declare a public client): a user with a Keycloak session
+  # (e.g. from gaeco) gets in without a new login.
+  aasx-basyx-ui:
+    image: eclipsebasyx/aas-gui:v2-261209
+    restart: unless-stopped
+    environment:
+      ENDPOINT_CONFIG_AVAILABLE: "false"
+      ALLOW_EDITING: "false"
+      ALLOW_UPLOADING: "false"
+      ALLOW_LOGOUT: "true"
+      SM_VIEWER_EDITOR: "false"
+      START_PAGE_ROUTE_NAME: AASViewer
+    configs:
+      - source: basyx-infra
+        target: /basyx-infra.yml
+    networks:
+      - internal
+      - traefik-proxy
+    depends_on:
+      aasx-basyx:
+        condition: service_started
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=traefik-proxy"
+      - "traefik.http.routers.${STACK_NAME}-basyx-ui.rule=Host(`aasx.basyx-ui.${DOMAIN}`)"
+      - "traefik.http.routers.${STACK_NAME}-basyx-ui.entrypoints=https"
+      - "traefik.http.routers.${STACK_NAME}-basyx-ui.tls.certresolver=letsencrypt"
+      - "traefik.http.services.${STACK_NAME}-basyx-ui.loadbalancer.server.port=3000"
+
+  # ==========================================================================
+  # 2. APPLICATION SERVICES
+  # ==========================================================================
+
+  aasx-server:
+    image: ${IMAGE_BASE_PATH}/aasx-server:${AASX_SERVER_TAG}
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      # The client app-aasx; the platform host creates it with this secret (label app.client.secret).
+      KEYCLOAK_CLIENT_ID: app-aasx
+      KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET}
+      Database__Host: aasx-postgres
+      Database__Port: 5432
+      Database__Name: aasx
+      Database__User: aasx
+      Database__Password: ${AASX_POSTGRES_PASSWORD}
+      # Issuer (token "iss", public address) and metadata/JWKS address stay separate: ServerUrl is
+      # where the server fetches the metadata, Authority the issuer it accepts.
+      Keycloak__ServerUrl: https://${KEYCLOAK_SERVER_HOSTNAME}
+      Keycloak__Realm: ${KEYCLOAK_REALM}
+      Keycloak__Authority: https://${KEYCLOAK_SERVER_HOSTNAME}/realms/${KEYCLOAK_REALM}
+      # Kafka login as app-aasx (SASL/OAUTHBEARER, scope kafka).
+      Kafka__Address: ${KAFKA_ADDRESS}
+      Kafka__TokenEndpoint: ${KEYCLOAK_URL}/realms/${KEYCLOAK_REALM}/protocol/openid-connect/token
+      # BaSyx: every call of the server, and the aasEndpoint written into the graph link.
+      Basyx__BaseUrl: http://aasx-basyx:8082
+      # Browser addresses of the "open in BaSyx" link: BaSyx as the Web UI calls it, and the Web UI.
+      Basyx__ExternalUrl: https://aasx.basyx.${DOMAIN}
+      Basyx__UiUrl: https://aasx.basyx-ui.${DOMAIN}
+      DOTNET_gcServer: "0"
+      DOTNET_GCConserveMemory: "7"
+      MALLOC_ARENA_MAX: "2"
+    networks:
+      - internal
+      - gaeco-network
+      - traefik-proxy
+    depends_on:
+      aasx-postgres:
+        condition: service_healthy
+      aasx-basyx:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/80 && echo -e 'GET /health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && cat <&3 | grep -q '200 OK'"]
+      interval: 10s
+      timeout: 5s
+      retries: 50
+    labels:
+      # List form: Compose substitutes variables in values only, not in map keys.
+      - "app.client=app-aasx"
+      - "app.client.secret=${KEYCLOAK_CLIENT_SECRET}"
+      - "app.client.kafka=true"
+      - "app.client.inbox=true"
+      - "app.client.role.admin=Darf AAS hochladen und entfernen"
+      - "traefik.enable=true"
+      - "traefik.docker.network=traefik-proxy"
+      - "traefik.http.routers.${STACK_NAME}-server.rule=Host(`aasx.api.${DOMAIN}`)"
+      - "traefik.http.routers.${STACK_NAME}-server.entrypoints=https"
+      - "traefik.http.routers.${STACK_NAME}-server.tls.certresolver=letsencrypt"
+      - "traefik.http.services.${STACK_NAME}-server.loadbalancer.server.port=80"
+
+  # --------------------------------------------------------------------------
+  # Frontends of app-aasx, one per container, both from the client image. No depends_on the
+  # server: the menu entry stays available (with an error message) while the server restarts.
+  # --------------------------------------------------------------------------
+  # Menu entry "AAS Check-in".
+  aasx-client:
+    image: ${IMAGE_BASE_PATH}/aasx-client:${AASX_CLIENT_TAG}
+    restart: unless-stopped
+    environment:
+      VITE_API_URL: https://aasx.api.${DOMAIN}
+      VITE_AASX_PATH: ${AASX_MOUNT_ROUTE}
+    networks:
+      - gaeco-network
+    labels:
+      app.client: "app-aasx"
+      app.mfe.displayName: "AAS Check-in"
+      app.mfe.description: "Asset Administration Shells (.aasx) an Bauteile des Gebäudegraphen hängen und ansehen"
+      app.mfe.iconPath: "/aasx.svg"
+      app.mfe.entrypointPath: "/assets/remoteEntry.js"
+      app.mfe.exposedModule: "AasxApp"
+      app.mfe.route: "${AASX_MOUNT_ROUTE}"
+
+  # Viewer "AAS" in the viewer bar of the PluginHost: for IFC elements and AAS nodes, marked at nodes
+  # an AAS points to with mont:isAbout.
+  aasx-viewer:
+    image: ${IMAGE_BASE_PATH}/aasx-client:${AASX_CLIENT_TAG}
+    restart: unless-stopped
+    environment:
+      VITE_API_URL: https://aasx.api.${DOMAIN}
+      VITE_AASX_PATH: ${AASX_MOUNT_ROUTE}
+    networks:
+      - gaeco-network
+    labels:
+      app.client: "app-aasx"
+      app.mfe.entrypointPath: "/assets/remoteEntry.js"
+      app.mfe.exposedModule: "AasViewer"
+      app.mfe.viewer.title: "AAS"
+      app.mfe.viewer.classifications: "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/*,https://gaeco.ekkodale.com/ontology/mont#AASResource"
+      app.mfe.viewer.indicator: "incoming:https://gaeco.ekkodale.com/ontology/mont#isAbout"
+
+  # --------------------------------------------------------------------------
+  # SAP aas-mcp-server, read-only, one instance per component (MCP over streamable HTTP at
+  # /mcp). For AI clients next to gaeco-mcp: gaeco-mcp gives the element and its aasId, these
+  # give the AAS content. Same image, the component is chosen by AAS_COMPONENT.
+  #
+  # Sign-in at the gaeco Keycloak: each instance runs the OIDCProxy of FastMCP, i.e. it is the
+  # OAuth server its MCP clients see (/.well-known/oauth-authorization-server, dynamic client
+  # registration, /authorize, /token) and hands the login on to Keycloak with the confidential
+  # client app-aasx-mcp (redirect <public URL>/auth/callback; created by tools/setup_keycloak.py,
+  # labels cannot declare redirect URIs). The user's Keycloak token
+  # (audience app-aasx) is forwarded to BaSyx unchanged, so BaSyx applies the user's own app roles. Sessions (client registrations, upstream tokens) are kept
+  # encrypted in aasx-postgres (table kv_store), so a restart does not log anybody out.
+  # --------------------------------------------------------------------------
+  aasx-aas-mcp-aas-repo:
+    image: ${IMAGE_BASE_PATH}/aasx-aas-mcp:${AASX_MCP_TAG}
+    restart: unless-stopped
+    environment:
+      AAS_COMPONENT: aas-repo
+      AAS_BASE_URL: http://aasx-basyx:8082
+      MCP_TRANSPORT: streamable-http
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: 8000
+      AAS_VALIDATE_OUTPUT: "false"
+      # Log level: INFO from the image.
+      # Discovery from inside the network; Keycloak answers with the public issuer and
+      # authorization endpoint, the token and key endpoints stay internal.
+      OAUTH_ISSUER_URL: ${KEYCLOAK_URL}/realms/${KEYCLOAK_REALM}
+      OAUTH_CLIENT_ID: app-aasx-mcp
+      OAUTH_CLIENT_SECRET: ${AASX_MCP_CLIENT_SECRET}
+      OAUTH_AUDIENCE: app-aasx
+      OAUTH_SERVER_BASE_URL: https://aas-mcp.${DOMAIN}
+      OAUTH_SESSION_STORE_URL: postgresql://aasx:${AASX_POSTGRES_PASSWORD}@aasx-postgres:5432/aasx
+      BACKEND_AUTH_STRATEGY: forward
+    networks:
+      - internal
+      - gaeco-network
+      - traefik-proxy
+    depends_on:
+      aasx-postgres:
+        condition: service_healthy
+      aasx-basyx:
+        condition: service_started
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=traefik-proxy"
+      - "traefik.http.routers.${STACK_NAME}-aas-mcp-aas-repo.rule=Host(`aas-mcp.${DOMAIN}`)"
+      - "traefik.http.routers.${STACK_NAME}-aas-mcp-aas-repo.entrypoints=https"
+      - "traefik.http.routers.${STACK_NAME}-aas-mcp-aas-repo.tls.certresolver=letsencrypt"
+      - "traefik.http.services.${STACK_NAME}-aas-mcp-aas-repo.loadbalancer.server.port=8000"
+
+  aasx-aas-mcp-submodel-repo:
+    image: ${IMAGE_BASE_PATH}/aasx-aas-mcp:${AASX_MCP_TAG}
+    restart: unless-stopped
+    environment:
+      AAS_COMPONENT: submodel-repo
+      AAS_BASE_URL: http://aasx-basyx:8082
+      MCP_TRANSPORT: streamable-http
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: 8000
+      AAS_VALIDATE_OUTPUT: "false"
+      OAUTH_ISSUER_URL: ${KEYCLOAK_URL}/realms/${KEYCLOAK_REALM}
+      OAUTH_CLIENT_ID: app-aasx-mcp
+      OAUTH_CLIENT_SECRET: ${AASX_MCP_CLIENT_SECRET}
+      OAUTH_AUDIENCE: app-aasx
+      OAUTH_SERVER_BASE_URL: https://submodel-mcp.${DOMAIN}
+      OAUTH_SESSION_STORE_URL: postgresql://aasx:${AASX_POSTGRES_PASSWORD}@aasx-postgres:5432/aasx
+      BACKEND_AUTH_STRATEGY: forward
+    networks:
+      - internal
+      - gaeco-network
+      - traefik-proxy
+    depends_on:
+      aasx-postgres:
+        condition: service_healthy
+      aasx-basyx:
+        condition: service_started
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=traefik-proxy"
+      - "traefik.http.routers.${STACK_NAME}-aas-mcp-submodel-repo.rule=Host(`submodel-mcp.${DOMAIN}`)"
+      - "traefik.http.routers.${STACK_NAME}-aas-mcp-submodel-repo.entrypoints=https"
+      - "traefik.http.routers.${STACK_NAME}-aas-mcp-submodel-repo.tls.certresolver=letsencrypt"
+      - "traefik.http.services.${STACK_NAME}-aas-mcp-submodel-repo.loadbalancer.server.port=8000"
+
+configs:
+  # Infrastructure of the BaSyx Web UI: the BaSyx addresses as the browser reaches them. Inline, so
+  # the package needs no extra file. The override repeats it with the local addresses.
+  basyx-infra:
+    content: |
+      infrastructures:
+        default: aasx
+        aasx:
+          name: AASX BaSyx
+          components:
+            aasDiscovery:
+              baseUrl: https://aasx.basyx.${DOMAIN}/lookup/shells
+            aasRegistry:
+              baseUrl: https://aasx.basyx.${DOMAIN}/shell-descriptors
+              hasDiscoveryIntegration: true
+            submodelRegistry:
+              baseUrl: https://aasx.basyx.${DOMAIN}/submodel-descriptors
+            aasRepository:
+              baseUrl: https://aasx.basyx.${DOMAIN}/shells
+              hasRegistryIntegration: true
+            submodelRepository:
+              baseUrl: https://aasx.basyx.${DOMAIN}/submodels
+              hasRegistryIntegration: true
+            conceptDescriptionRepository:
+              baseUrl: https://aasx.basyx.${DOMAIN}/concept-descriptions
+          # Authorization code flow with PKCE at the gaeco Keycloak; the UI sends the access token
+          # to BaSyx. An existing Keycloak session signs the user in without a login form.
+          security:
+            type: oauth2
+            config:
+              issuer: https://${KEYCLOAK_SERVER_HOSTNAME}/realms/${KEYCLOAK_REALM}
+              clientId: app-aasx-basyx-ui
+              flow: auth-code
+
+  # OIDC trustlist of BaSyx: the gaeco realm, tokens must carry the audience app-aasx.
+  # issuer is the browser-facing address written into the tokens ("iss"), discoveryUrl where the
+  # container reaches Keycloak (local-e2e FINDINGS F1). The override repeats it with the local issuer.
+  basyx-trustlist:
+    content: |
+      [
+        {
+          "issuer": "https://${KEYCLOAK_SERVER_HOSTNAME}/realms/${KEYCLOAK_REALM}",
+          "audience": "app-aasx",
+          "discoveryUrl": "${KEYCLOAK_URL}/realms/${KEYCLOAK_REALM}/.well-known/openid-configuration"
+        }
+      ]
+
+  # ABAC rules of BaSyx (IDTA access rule model; "$$" is a literal "$" for compose). The roles of the
+  # client app-aasx, the same that open the app: "user" reads everything, "admin" may do everything. Without a role only
+  # /description (service profile) is readable.
+  basyx-access-rules:
+    content: |
+      {
+        "AllAccessPermissionRules": {
+          "DEFATTRIBUTES": [
+            { "name": "anonymous", "attributes": [ { "GLOBAL": "ANONYMOUS" } ] },
+            { "name": "client_roles", "attributes": [ { "CLAIMPATH": "/resource_access/app-aasx/roles" } ] }
+          ],
+          "DEFOBJECTS": [
+            { "name": "description", "objects": [ { "ROUTE": "/description" } ] },
+            {
+              "name": "everything",
+              "objects": [
+                { "ROUTE": "/*" },
+                { "IDENTIFIABLE": "$$aas(\"*\")" },
+                { "IDENTIFIABLE": "$$sm(\"*\")" },
+                { "IDENTIFIABLE": "$$cd(\"*\")" },
+                { "DESCRIPTOR": "$$aasdesc(\"*\")" },
+                { "DESCRIPTOR": "$$smdesc(\"*\")" }
+              ]
+            }
+          ],
+          "DEFACLS": [
+            { "name": "anonymous_read", "acl": { "USEATTRIBUTES": "anonymous", "RIGHTS": ["READ"], "ACCESS": "ALLOW" } },
+            { "name": "role_read", "acl": { "USEATTRIBUTES": "client_roles", "RIGHTS": ["READ"], "ACCESS": "ALLOW" } },
+            { "name": "role_all", "acl": { "USEATTRIBUTES": "client_roles", "RIGHTS": ["ALL"], "ACCESS": "ALLOW" } }
+          ],
+          "DEFFORMULAS": [
+            {
+              "name": "is_user",
+              "formula": { "$$or": [
+                { "$$contains": [ { "$$attribute": { "CLAIMPATH": "/resource_access/app-aasx/roles" } }, { "$$strVal": "user" } ] },
+                { "$$contains": [ { "$$attribute": { "CLAIMPATH": "/resource_access/app-aasx/roles" } }, { "$$strVal": "admin" } ] }
+              ] }
+            },
+            {
+              "name": "is_admin",
+              "formula": { "$$contains": [ { "$$attribute": { "CLAIMPATH": "/resource_access/app-aasx/roles" } }, { "$$strVal": "admin" } ] }
+            }
+          ],
+          "rules": [
+            { "USEACL": "anonymous_read", "USEOBJECTS": ["description"], "FORMULA": { "$$boolean": true } },
+            { "USEACL": "role_read", "USEOBJECTS": ["everything"], "USEFORMULA": "is_user" },
+            { "USEACL": "role_all", "USEOBJECTS": ["everything"], "USEFORMULA": "is_admin" }
+          ]
+        }
+      }
+
+networks:
+  internal:
+  gaeco-network:
+    name: ${ENVIRONMENT_NETWORK}
+    external: true
+  traefik-proxy:
+    name: ${TRAEFIK_NETWORK}
+    external: true

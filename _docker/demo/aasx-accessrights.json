@@ -1,0 +1,42 @@
+{
+  "format": "gaeco.access-rights",
+  "version": 1,
+  "accessRights": [
+    {
+      "classificationId": "https://gaeco.ekkodale.com/ontology/mont#AASResource",
+      "propertyId": "https://gaeco.ekkodale.com/ontology/mont#aasId",
+      "name": "aasId",
+      "right": "Write"
+    },
+    {
+      "classificationId": "https://gaeco.ekkodale.com/ontology/mont#AASResource",
+      "propertyId": "https://gaeco.ekkodale.com/ontology/mont#globalAssetId",
+      "name": "globalAssetId",
+      "right": "Write"
+    },
+    {
+      "classificationId": "https://gaeco.ekkodale.com/ontology/mont#AASResource",
+      "propertyId": "https://gaeco.ekkodale.com/ontology/mont#idShort",
+      "name": "idShort",
+      "right": "Write"
+    },
+    {
+      "classificationId": "https://gaeco.ekkodale.com/ontology/mont#AASResource",
+      "propertyId": "https://gaeco.ekkodale.com/ontology/mont#aasEndpoint",
+      "name": "aasEndpoint",
+      "right": "Write"
+    },
+    {
+      "classificationId": "https://gaeco.ekkodale.com/ontology/mont#AASResource",
+      "propertyId": "https://gaeco.ekkodale.com/ontology/mont#contentHash",
+      "name": "contentHash",
+      "right": "Write"
+    },
+    {
+      "classificationId": "https://gaeco.ekkodale.com/ontology/mont#AASResource",
+      "propertyId": "https://gaeco.ekkodale.com/ontology/mont/AASResource/Name",
+      "name": "Name",
+      "right": "Write"
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+# Copyright (c) 2025 Ekkodale GmbH. All rights reserved.
+#
+# This file is part of the gaeco platform system.
+#
+# Use of this file is governed by the terms of the license
+# in LICENSE.md at the root of this repository.
+# Unauthorized copying, modification, distribution, or use of this file,
+# via any medium, is strictly prohibited except as expressly permitted
+# under that license.
+
+packageId: app-aasx
+version: 1.0.0
+name: AASX
+description: "Gaeco AASX - attaches manufacturer Asset Administration Shells (.aasx) to building elements of the graph. The AAS content stays in a BaSyx AAS Environment, the graph keeps the link (mont:AASResource, mont:isAbout). Menu entry AAS Check-in and the viewer AAS. Brings the model mont-aas; the admin assigns its use cases and grants their rights. Includes read-only SAP aas-mcp-server instances for AI clients."
+dockerComposeFile: "docker-compose.yml"
+envSchemaFile: ".env.schema.yaml"
+iconFile: "aasx.svg"
+readmeFile: "README.md"
+documentationUrl: "https://github.com/gaeco-ekkodale/app-aasx/tree/main/docs"
+repositoryUrl: "https://github.com/gaeco-ekkodale/app-aasx"
+isPrivate: true
+packageFiles:
+  - name: gaeco/mont-aas.ttl
+    description: "Ontology mont-aas: mont:AASResource and mont:isAbout from it to ifc:IfcElement."
+  - name: gaeco/mont-aas.guideline
+    description: "Guideline mont-aas: the classification mont:AASResource with the AAS link properties."
+tags:
+  - gaeco
+  - aas
+  - aasx
+  - basyx
+  - ifc
+  - mcp

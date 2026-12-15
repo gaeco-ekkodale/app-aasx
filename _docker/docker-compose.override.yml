@@ -1,0 +1,140 @@
+# Copyright (c) 2025 Ekkodale GmbH. All rights reserved.
+#
+# This file is part of the gaeco platform system.
+#
+# Use of this file is governed by the terms of the license
+# in LICENSE.md at the root of this repository.
+# Unauthorized copying, modification, distribution, or use of this file,
+# via any medium, is strictly prohibited except as expressly permitted
+# under that license.
+
+# ============================================================================
+# Docker Compose Override - Local Development
+# ============================================================================
+# Local deltas on top of docker-compose.yml: published host ports, http/localhost
+# URLs and build-from-source. `docker compose up` merges this file with docker-compose.yml:
+#   docker compose --env-file .env up -d --build
+# The job package of tools-app-registry merges both into the packaged -local variant. The package keeps
+# these build: sections; harmless, because the orchestrator pulls the image first
+# and only falls back to build (which then no-ops on the missing context) if the
+# pull fails.
+# ============================================================================
+name: aasx
+services:
+  aasx-postgres:
+    restart: "no"
+    ports:
+      - "127.0.0.1:5496:5432"
+
+  aasx-basyx:
+    restart: "no"
+    ports:
+      - "127.0.0.1:8082:8082"
+    environment:
+      GENERAL_EXTERNALURL: http://localhost:8082
+      CORS_ALLOWEDORIGINS: http://localhost:3011
+
+  aasx-basyx-ui:
+    restart: "no"
+    ports:
+      - "127.0.0.1:3011:3000"
+
+  aasx-server:
+    build:
+      # Repository root: Directory.Build.props and nuget.config live there.
+      context: ..
+      dockerfile: Server/Api/Dockerfile
+      secrets:
+        - nugetconfig
+    restart: "no"
+    ports:
+      - "127.0.0.1:5660:80"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      # Metadata/JWKS from inside the network, issuer as the browser sees Keycloak.
+      Keycloak__ServerUrl: ${KEYCLOAK_URL}
+      Keycloak__Authority: http://${KEYCLOAK_SERVER_HOSTNAME}/realms/${KEYCLOAK_REALM}
+      # Browser addresses for the "open in BaSyx" link of the client.
+      Basyx__ExternalUrl: http://localhost:8082
+      Basyx__UiUrl: http://localhost:3011
+
+  aasx-client:
+    build:
+      context: ../Client
+      dockerfile: _docker/Dockerfile
+    restart: "no"
+    ports:
+      - "127.0.0.1:3160:80"
+    environment:
+      VITE_API_URL: http://localhost:5660
+
+  aasx-viewer:
+    restart: "no"
+    ports:
+      - "127.0.0.1:3161:80"
+    environment:
+      VITE_API_URL: http://localhost:5660
+
+  aasx-aas-mcp-aas-repo:
+    build:
+      context: ./aas-mcp
+    restart: "no"
+    ports:
+      - "127.0.0.1:8095:8000"
+    environment:
+      OAUTH_SERVER_BASE_URL: http://localhost:8095
+
+  aasx-aas-mcp-submodel-repo:
+    restart: "no"
+    ports:
+      - "127.0.0.1:8096:8000"
+    environment:
+      OAUTH_SERVER_BASE_URL: http://localhost:8096
+
+configs:
+  # The configs of docker-compose.yml with the local addresses: BaSyx on localhost:8082, issuer
+  # http://KEYCLOAK_SERVER_HOSTNAME.
+  basyx-infra:
+    content: |
+      infrastructures:
+        default: aasx
+        aasx:
+          name: AASX BaSyx
+          components:
+            aasDiscovery:
+              baseUrl: http://localhost:8082/lookup/shells
+            aasRegistry:
+              baseUrl: http://localhost:8082/shell-descriptors
+              hasDiscoveryIntegration: true
+            submodelRegistry:
+              baseUrl: http://localhost:8082/submodel-descriptors
+            aasRepository:
+              baseUrl: http://localhost:8082/shells
+              hasRegistryIntegration: true
+            submodelRepository:
+              baseUrl: http://localhost:8082/submodels
+              hasRegistryIntegration: true
+            conceptDescriptionRepository:
+              baseUrl: http://localhost:8082/concept-descriptions
+          security:
+            type: oauth2
+            config:
+              issuer: http://${KEYCLOAK_SERVER_HOSTNAME}/realms/${KEYCLOAK_REALM}
+              clientId: app-aasx-basyx-ui
+              flow: auth-code
+
+  basyx-trustlist:
+    content: |
+      [
+        {
+          "issuer": "http://${KEYCLOAK_SERVER_HOSTNAME}/realms/${KEYCLOAK_REALM}",
+          "audience": "app-aasx",
+          "discoveryUrl": "${KEYCLOAK_URL}/realms/${KEYCLOAK_REALM}/.well-known/openid-configuration"
+        }
+      ]
+
+secrets:
+  nugetconfig:
+    # The NuGet config next to this file. Git-ignored, so create it from nuget.config.example once
+    # per clone. Nothing in CI is affected: the pipeline builds through Nuke and never reads this.
+    file: ./nuget.config

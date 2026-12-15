@@ -1,0 +1,59 @@
+// Copyright (c) 2025 Ekkodale GmbH. All rights reserved.
+//
+// This file is part of the gaeco platform system.
+//
+// Use of this file is governed by the terms of the license
+// in LICENSE.md at the root of this repository.
+// Unauthorized copying, modification, distribution, or use of this file,
+// via any medium, is strictly prohibited except as expressly permitted
+// under that license.
+
+namespace Gaeco.Aasx.Domain.Graph;
+
+/// <summary>
+/// The classification and relation identifiers the building tree is derived from. Bound from the
+/// <c>Graph</c> configuration section; the defaults are what the Excel and IFC importers write.
+/// </summary>
+public sealed class GraphVocabulary
+{
+    public const string SectionName = "Graph";
+
+    private const string Ifc = "https://identifier.buildingsmart.org/uri/buildingsmart/ifc/4.3/class/";
+
+    /// <summary>Portfolio-level buildings (Excel/IBPDI import). The entry points of the UI.</summary>
+    public List<string> BuildingClasses { get; set; } = ["https://ibpdi.org/ontology/2.0/Building"];
+
+    public string IfcProjectClass { get; set; } = Ifc + "IfcProject";
+
+    public string IfcSiteClass { get; set; } = Ifc + "IfcSite";
+
+    public string IfcBuildingClass { get; set; } = Ifc + "IfcBuilding";
+
+    public string StoreyClass { get; set; } = Ifc + "IfcBuildingStorey";
+
+    public string SpaceClass { get; set; } = Ifc + "IfcSpace";
+
+    /// <summary>Classes reached by <see cref="ContainsElementRelation"/> that are not shown as elements.</summary>
+    public List<string> NonElementClasses { get; set; } = [Ifc + "IfcOpeningElement"];
+
+    /// <summary>Relations from a portfolio building to the IfcBuildings of its models (gaeco links ontology).</summary>
+    public List<string> BuildingToModelRelations { get; set; } =
+    [
+        "http://gaeco.example.org/links#BuildingHasIfcBuilding",
+    ];
+
+    /// <summary>IfcRelAggregates as a graph relation: project -> site -> building -> storey -> space.</summary>
+    public string AggregatesRelation { get; set; } = "https://gaeco.ekkodale.com/ontology/aggregates";
+
+    /// <summary>IfcRelContainedInSpatialStructure: storey (or space) -> element.</summary>
+    public string ContainsElementRelation { get; set; } = "https://gaeco.ekkodale.com/ontology/containsElement";
+
+    /// <summary>
+    /// The spatial structure, which the tree shows as levels and not as elements. Which classes accept
+    /// an AAS is not decided here but by the ontology (range of mont:isAbout, see IAasTargetCatalog).
+    /// </summary>
+    public IEnumerable<string> SpatialClasses =>
+        BuildingClasses.Concat([IfcProjectClass, IfcSiteClass, IfcBuildingClass, StoreyClass, SpaceClass]);
+
+    public bool IsBuilding(string classification) => BuildingClasses.Contains(classification);
+}

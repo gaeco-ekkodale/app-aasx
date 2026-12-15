@@ -1,0 +1,72 @@
+# Copyright (c) 2025 Ekkodale GmbH. All rights reserved.
+#
+# This file is part of the gaeco platform system.
+#
+# Use of this file is governed by the terms of the license
+# in LICENSE.md at the root of this repository.
+# Unauthorized copying, modification, distribution, or use of this file,
+# via any medium, is strictly prohibited except as expressly permitted
+# under that license.
+
+# Curated configuration of the SAP aas-mcp-server for the AASX BaSyx environment (read-only).
+# Baked into the image together with the specs (see Dockerfile); paths are relative to this file.
+#
+# Per component the tools are the intersection of
+#   official_spec        IDTA Part 2 v3.2, Read profile (SSP-002), bundled into one file
+#   implementation_spec  what BaSyx Go v1.1.7 implements (cmd/aasenvironmentservice/openapi.yaml)
+# narrowed by the allowlist below. Writes stay off: the image never passes --enable-writes.
+# Left out on purpose: $metadata/$reference/$path variants (redundant for an LLM), thumbnails
+# and attachments (binary), /serialization (whole environment in one response).
+
+components:
+  aas-repo:
+    official_spec: specs/idta-aas-repository-v3.2-ssp002.yaml
+    implementation_spec: specs/basyx-go-aasenvironment-v1.1.7.yaml
+    curation:
+      allowlist:
+        - [get, "/shells"]
+        - [get, "/shells/{aasIdentifier}"]
+        - [get, "/shells/{aasIdentifier}/asset-information"]
+        - [get, "/shells/{aasIdentifier}/submodel-refs"]
+        - [get, "/shells/{aasIdentifier}/submodels/{submodelIdentifier}"]
+        - [get, "/shells/{aasIdentifier}/submodels/{submodelIdentifier}/$value"]
+        - [get, "/shells/{aasIdentifier}/submodels/{submodelIdentifier}/submodel-elements"]
+        - [get, "/shells/{aasIdentifier}/submodels/{submodelIdentifier}/submodel-elements/{idShortPath}"]
+        - [get, "/shells/{aasIdentifier}/submodels/{submodelIdentifier}/submodel-elements/{idShortPath}/$value"]
+        - [get, "/description"]
+      aliases:
+        GetAllAssetAdministrationShells: list_shells
+        GetAssetAdministrationShellById: get_shell
+        GetAssetInformation_AasRepository: get_asset_information
+        GetAllSubmodelReferences_AasRepository: list_submodel_refs
+        GetSubmodelById_AasRepository: get_shell_submodel
+        GetSubmodelById-ValueOnly_AasRepository: get_shell_submodel_value
+        GetAllSubmodelElements_AasRepository: list_shell_submodel_elements
+        GetSubmodelElementByPath_AasRepository: get_shell_submodel_element
+        GetSubmodelElementByPath-ValueOnly_AasRepository: get_shell_submodel_element_value
+        GetSelfDescription: get_self_description
+
+  submodel-repo:
+    official_spec: specs/idta-submodel-repository-v3.2-ssp002.yaml
+    implementation_spec: specs/basyx-go-aasenvironment-v1.1.7.yaml
+    curation:
+      allowlist:
+        - [get, "/submodels"]
+        - [get, "/submodels/$value"]
+        - [get, "/submodels/{submodelIdentifier}"]
+        - [get, "/submodels/{submodelIdentifier}/$value"]
+        - [get, "/submodels/{submodelIdentifier}/submodel-elements"]
+        - [get, "/submodels/{submodelIdentifier}/submodel-elements/$value"]
+        - [get, "/submodels/{submodelIdentifier}/submodel-elements/{idShortPath}"]
+        - [get, "/submodels/{submodelIdentifier}/submodel-elements/{idShortPath}/$value"]
+        - [get, "/description"]
+      aliases:
+        GetAllSubmodels: list_submodels
+        GetAllSubmodels-ValueOnly: list_submodels_value
+        GetSubmodelById: get_submodel
+        GetSubmodelById-ValueOnly: get_submodel_value
+        GetAllSubmodelElements: list_submodel_elements
+        GetAllSubmodelElements-ValueOnly_SubmodelRepo: list_submodel_elements_value
+        GetSubmodelElementByPath_SubmodelRepo: get_submodel_element
+        GetSubmodelElementByPath-ValueOnly_SubmodelRepo: get_submodel_element_value
+        GetSelfDescription: get_self_description

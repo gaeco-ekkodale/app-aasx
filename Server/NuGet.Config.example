@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The gaeco feed with credentials, for the Docker build secret "nugetconfig" and for a restore
+  when the user's NuGet config holds no token for the gaeco feed. Paste a GitHub token with
+  read:packages; never commit the filled-in copy.
+-->
+<configuration>
+  <packageSources>
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" protocolVersion="3" />
+    <add key="gaeco" value="https://nuget.pkg.github.com/gaeco-ekkodale/index.json" />
+  </packageSources>
+  <packageSourceCredentials>
+    <gaeco>
+      <add key="Username" value="YOUR_GITHUB_USER" />
+      <add key="ClearTextPassword" value="REPLACE_WITH_A_GITHUB_TOKEN" />
+    </gaeco>
+  </packageSourceCredentials>
+  <packageSourceMapping>
+    <packageSource key="nuget.org">
+      <package pattern="*" />
+    </packageSource>
+    <packageSource key="gaeco">
+      <package pattern="Gaeco.*" />
+    </packageSource>
+  </packageSourceMapping>
+</configuration>
