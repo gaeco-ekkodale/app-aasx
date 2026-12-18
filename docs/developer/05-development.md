@@ -50,7 +50,7 @@ Regenerate the synthetic packages with `python tools/AasxSampleGenerator/make_sa
 existing AAS". `_docker/demo/` holds the same three packages for the demo seed (`start.bat demo`, after
 the core demo seed of the [gaeco](https://github.com/gaeco-ekkodale/gaeco) repository): it gives the
 group Admin Write on `AAS Resource` in the use case `Demo` and checks the packages in at elements of the
-demo building `ekkodale Headquarter`.
+demo building `Medical Clinic` (a door, a ceiling and a window of `Clinic_Architectural.ifc`).
 
 ## Tools
 

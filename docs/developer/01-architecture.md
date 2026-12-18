@@ -34,7 +34,7 @@ Server projects:
 | `Api` | endpoints, graph writer, use case selection, rights, setup check, progress hub, `Program.cs` |
 | `Domain` | `.aasx` reader, check-in planner, link removal, building tree, graph vocabulary, submodel simplification |
 | `Infrastructure` | `AasxDbContext` with the projection tables and migrations, graph reader, AAS targets from the ontologies, BaSyx HTTP client |
-| `Api.Tests` | xUnit tests, `TestData/` with two synthetic packages and the IDTA 02004 example |
+| `Api.Tests` | xUnit tests; they read the packages of `testdata/aasx/` |
 
 ## Data flow
 

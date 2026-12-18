@@ -39,9 +39,11 @@ contains and needs: [_docker/README.md](_docker/README.md).
 ## Develop locally
 
 Requirements: Docker, .NET 10 SDK, Node 26, Python 3, a running local gaeco platform with the
-PlatformConfig Server in local mode, and a NuGet source with the `Gaeco.*` packages.
+PlatformConfig Server in local mode, and a GitHub token with `read:packages` for the `Gaeco.*` packages
+(GitHub Packages of gaeco-ekkodale).
 
-1. Copy `_docker/nuget.config.example` to `_docker/nuget.config` (build secret of the server image).
+1. Copy `_docker/nuget.config.example` to `_docker/nuget.config` and paste the token (build secret of the
+   server image).
 2. Run `start.bat` in the repository root:
 
    | Command | What it does |
@@ -52,6 +54,10 @@ PlatformConfig Server in local mode, and a NuGet source with the `Gaeco.*` packa
    | `start.bat nobuild` | mode 1 with the tags in `_docker/.env` |
    | `start.bat models` | only uploads the models in `_docker/gaeco/` |
    | `start.bat demo` | runs the demo seed `_docker/demo/seed.py` once |
+
+   `start.bat demo` takes the stack's values from the `.env` of the gaeco repository and the helper
+   `gaeco_demo` from its `demodata/lib`: set `GAECO_EXT_DIR` to the gaeco repository (default `../gaeco`,
+   then `../gaeco-ext`).
 
    The channel picks the images of mode 1: `1` latest-dev, `2` latest-test, `3` latest, `4` the tags in
    `_docker/.env`. Modes 1 and 2 offer a clean start, which deletes the app's data. A missing

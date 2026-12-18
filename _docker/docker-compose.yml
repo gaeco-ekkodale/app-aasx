@@ -430,7 +430,7 @@ configs:
 
   # OIDC trustlist of BaSyx: the gaeco realm, tokens must carry the audience app-aasx.
   # issuer is the browser-facing address written into the tokens ("iss"), discoveryUrl where the
-  # container reaches Keycloak (local-e2e FINDINGS F1). The override repeats it with the local issuer.
+  # container reaches Keycloak. The override repeats it with the local issuer.
   basyx-trustlist:
     content: |
       [

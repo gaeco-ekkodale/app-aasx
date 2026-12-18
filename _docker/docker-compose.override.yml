@@ -14,7 +14,7 @@
 # Local deltas on top of docker-compose.yml: published host ports, http/localhost
 # URLs and build-from-source. `docker compose up` merges this file with docker-compose.yml:
 #   docker compose --env-file .env up -d --build
-# The job package of tools-app-registry merges both into the packaged -local variant. The package keeps
+# Packaging the app merges both into the packaged -local variant. The package keeps
 # these build: sections; harmless, because the orchestrator pulls the image first
 # and only falls back to build (which then no-ops on the missing context) if the
 # pull fails.
@@ -41,7 +41,7 @@ services:
 
   aasx-server:
     build:
-      # Repository root: Directory.Build.props and nuget.config live there.
+      # Repository root: Directory.Build.props lives there.
       context: ..
       dockerfile: Server/Api/Dockerfile
       secrets:
@@ -136,5 +136,5 @@ configs:
 secrets:
   nugetconfig:
     # The NuGet config next to this file. Git-ignored, so create it from nuget.config.example once
-    # per clone. Nothing in CI is affected: the pipeline builds through Nuke and never reads this.
+    # per clone. CI does not read it.
     file: ./nuget.config

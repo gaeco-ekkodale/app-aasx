@@ -8,15 +8,15 @@
 # via any medium, is strictly prohibited except as expressly permitted
 # under that license.
 
-"""Demo data of AASX: three asset administration shells checked in at elements of ekkodale Headquarter.
+"""Demo data of AASX: three asset administration shells checked in at elements of the Medical Clinic.
 
-Runs through start.bat demo (or start-all.bat) after the core demo seed, see the developer docs
+Runs through start.bat demo after the core demo seed, see the developer docs
 "Demo data of an app".
 
 1. Gives the group Admin write rights on mont:AASResource in the demo use case (aasx-accessrights.json),
    unless it has them, and waits until AASX lets the admin check in.
-2. Checks in each package of PACKAGES at the HQ element with its IFC GlobalId, unless the element already
-   carries that AAS, and waits until the link is in the graph.
+2. Checks in each package of PACKAGES at the element of Clinic_Architectural.ifc with its IFC GlobalId, unless
+   the element already carries that AAS, and waits until the link is in the graph.
 
 The packages hold fictitious data (synthetic_*) or the public IDTA example (CC BY 4.0).
 """
@@ -30,16 +30,15 @@ import gaeco_demo as g  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 AASX = os.environ.get("AASX_URL", "http://aasx-server").rstrip("/")
-BUILDING = "ekkodale Headquarter"
 
-# (file, AAS id inside the file, IFC GlobalId of the HQ element, what the element is)
+# (file, AAS id inside the file, IFC GlobalId of the Clinic element, what the element is)
 PACKAGES = [
     ("synthetic_door_closer_TS4000.aasx", "https://example.com/aas/gaeco-test/door-closer/TS4000/SN-DC-000123",
-     "2q4nLJ1rb158REUD0Q0Dq7", "door"),
+     "1byTDaqS91rBnWJlv$nnIo", "door"),
     ("synthetic_luminaire_LP625.aasx", "https://example.com/aas/gaeco-test/luminaire/LP625/SN-LU-004711",
-     "2INBV3WN9AfByYpH9I8luh", "ceiling slab"),
+     "2_TmT90dD0x8tJSTjyTb9J", "ceiling"),
     ("IDTA_02004-2-0_Example_HandoverDocumentation.aasx", "https://admin-shell.io/idta/aas/HandoverDocumentation/2/0",
-     "3ZLJN37iz6fg7jhk10WbJ6", "window"),
+     "0otfaO0qPDAhynjJ6DmgWH", "window"),
 ]
 
 
@@ -83,7 +82,7 @@ def linked_aas_ids(admin, use_case, element_id):
 def main():
     admin = g.Admin(["core-use-case", "core-access", "core-instance", "app-aasx"])
     use_case = g.use_case_id(admin)
-    building = g.find_node(admin, use_case, BUILDING, "Building")
+    building = g.find_node(admin, use_case, g.DEMO_BUILDING, "Building")
     g.wait_for_http("the AASX server", f"{AASX}/health")
 
     g.log(f"Rights of the group {g.ADMIN_GROUP} on AAS Resource:")

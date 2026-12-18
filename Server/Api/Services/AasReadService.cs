@@ -49,7 +49,7 @@ public sealed record ElementAasView(
     string? IfcGlobalId,
     IReadOnlyList<AasLinkView> Links);
 
-/// <summary>Live AAS content (PBI 9796): the link from the graph, the submodels from BaSyx.</summary>
+/// <summary>Live AAS content: the link from the graph, the submodels from BaSyx.</summary>
 public class AasReadService(
     IGraphReader projection,
     IBasyxClient basyx,

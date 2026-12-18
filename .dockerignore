@@ -1,4 +1,4 @@
-# Server images (context: repository root): Server/Api/Dockerfile_Pipe copies only out/Api,
+# Server images (context: repository root): the CI image copies only out/Api,
 # Server/Api/Dockerfile builds Server/. The client and the aas-mcp-server use their own contexts.
 **/bin/
 **/obj/

@@ -38,9 +38,9 @@ public sealed class CheckInException(int statusCode, string message) : Exception
 }
 
 /// <summary>
-/// Check-in of an .aasx at an element (PBI 9791/9792): parse, compare with the graph and BaSyx,
+/// Check-in of an .aasx at an element: parse, compare with the graph and BaSyx,
 /// upload only when needed, send only the graph changes that are missing. Removal of a wrongly
-/// attached AAS (PBI 9811) undoes it; its BaSyx part waits for the router (<see cref="BasyxDeletionHandler"/>).
+/// attached AAS undoes it; its BaSyx part waits for the router (<see cref="BasyxDeletionHandler"/>).
 /// </summary>
 public class CheckInService(
     IGraphReader projection,

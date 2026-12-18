@@ -45,8 +45,8 @@ const el = (name: string, cls: string): MockElement => {
 
 const buildings = [
   {
-    id: 'b-hq',
-    name: 'ekkodale Headquarter',
+    id: 'b-1',
+    name: 'Musterhaus',
     storeys: [
       {
         id: 's-eg',
@@ -70,7 +70,7 @@ const buildings = [
   },
   {
     id: 'b-demo',
-    name: 'Musterbau Friedrichstraße',
+    name: 'Musterbau Lindenallee',
     storeys: [{ id: 's-d-eg', name: 'EG', spaces: [{ id: 'sp-d1', name: 'Halle', elements: [el('Rolltor', 'IfcDoor')] }], elements: [] }],
   },
 ]

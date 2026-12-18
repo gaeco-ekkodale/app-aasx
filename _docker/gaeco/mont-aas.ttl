@@ -9,7 +9,7 @@
 # separately and expands domain x range per file, so this file adds exactly
 # AASResource -isAbout-> IfcElement without widening the thesis relations.
 # The subclasses of IfcElement (IfcDoor, IfcDoorDOOR, ...) follow from the rdfs:subClassOf chain of
-# the platform IFC ontology (IfcTTL, AB#9973); the InstanceService expands the range along it.
+# the platform IFC ontology (IfcTTL); the InstanceService expands the range along it.
 
 <https://gaeco.ekkodale.com/ontology/mont-aas>
     a owl:Ontology ;
